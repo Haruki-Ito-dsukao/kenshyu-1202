@@ -1,8 +1,8 @@
 /**
  * 会議室予約システム 要件定義書 v1.0
- * F-4｜総務部管理者による代理キャンセル
+ * 総務部管理者による代理キャンセル
  *
- * シートの列（s7 データ定義）
+ * シートの列（データ定義）
  *   users         : A id / B name / C status / D role
  *   reservations  : A id / B room_id / C start_at / D end_at / E user_id / F status / G created_at
  *   cancellations : A id / B reservation_id / C canceled_by / D canceled_at / E is_proxy / F reason
@@ -10,29 +10,30 @@
  */
 
 var MSG_ = {
-  NOT_FOUND:      '対象の予約が見つかりません。',
-  NO_PERMISSION:  '代理キャンセルの権限がありません。',
-  REASON_EMPTY:   '代理キャンセルの理由を入力してください。',
-  REASON_TOO_LONG:'理由は 200 文字以内で入力してください。',
-  NOT_CANCELABLE: 'この予約はキャンセルできる状態ではありません。',
-  SUCCESS:        'キャンセルしました。'
+  NOT_FOUND:       '対象の予約が見つかりません。',
+  NO_PERMISSION:   '代理キャンセルの権限がありません。',
+  REASON_EMPTY:    '代理キャンセルの理由を入力してください。',
+  REASON_TOO_LONG: '理由は200文字以内で入力してください。',
+  NOT_CANCELABLE:  'この予約はキャンセルできる状態ではありません。',
+  SUCCESS:         'キャンセルしました。'
 };
 
 var REASON_MAX_LENGTH_ = 200;
 
 /**
- * 代理キャンセル（F-4）
+ * 総務部管理者による代理キャンセル
  *
- * s9 の判定順序どおりに上から判定し、最初に該当したメッセージを返す。
+ * 「バリデーションとエラーメッセージ」の判定順序どおりに上から判定し、
+ * 最初に該当したメッセージを返す。
  * 検証をすべて終えてから、最後に書き込む（途中まで書いて失敗しない）。
  *
- * @param {number|string} reservationId 予約 ID
- * @param {number|string} executorId    実行者（総務部管理者）の社員 ID
- * @param {string}        reason        代理キャンセルの理由（必須）
+ * @param {number|string} reservationId 予約ID
+ * @param {number|string} executorId    実行者の社員ID
+ * @param {string}        reason        キャンセル理由（必須）
  * @return {{ok: boolean, message: string}}
  */
-function proxyCancel(reservationId, executorId, reason) {
-  // 判定1：予約 ID が指定されていない／該当する予約が無い
+function cancelByAdmin(reservationId, executorId, reason) {
+  // 判定1：予約IDが指定されていない／該当する予約が無い
   var reservationSheet = getSheet_('reservations');
   var reservations = reservationSheet.getDataRange().getValues();
   var rowIndex = findRowById_(reservations, reservationId);
@@ -53,7 +54,7 @@ function proxyCancel(reservationId, executorId, reason) {
     return { ok: false, message: MSG_.REASON_EMPTY };
   }
 
-  // 判定4：理由が 200 文字を超えている（前後の空白を除去してから数える）
+  // 判定4：理由が200文字を超えている（前後の空白を除去してから数える）
   if (Array.from(trimmedReason).length > REASON_MAX_LENGTH_) {
     return { ok: false, message: MSG_.REASON_TOO_LONG };
   }
@@ -63,8 +64,8 @@ function proxyCancel(reservationId, executorId, reason) {
     return { ok: false, message: MSG_.NOT_CANCELABLE };
   }
 
-  // 判定6：ここまで来たら成功。予約を CANCELED にし、cancellations に記録する
-  //   代理キャンセルは 24 時間前を過ぎた予約も対象（F-4-2）なので、時刻の判定はしない
+  // 判定6：成功。予約を CANCELED にし、cancellations に記録する
+  //   代理キャンセルは24時間前を過ぎた予約も対象なので、時刻の判定はしない
   reservationSheet.getRange(rowIndex + 1, 6).setValue('CANCELED'); // F列 = status
 
   var cancellationSheet = getSheet_('cancellations');
@@ -83,13 +84,11 @@ function proxyCancel(reservationId, executorId, reason) {
 
 // ===== 内部用の部品 =====
 
-// シートを名前で取る。タブ名に ` などの記号や空白が付いていても見つける
+// シートを名前で取る
 function getSheet_(name) {
-  var sheets = SpreadsheetApp.getActiveSpreadsheet().getSheets();
-  for (var i = 0; i < sheets.length; i++) {
-    if (sheets[i].getName().replace(/[`'"\s]/g, '') === name) return sheets[i];
-  }
-  throw new Error('シート「' + name + '」が見つかりません。');
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  if (!sheet) throw new Error('シート「' + name + '」が見つかりません。');
+  return sheet;
 }
 
 // A列（id）が一致する行の添字を返す。見つからなければ -1
@@ -112,7 +111,7 @@ function toId_(v) {
   return isFinite(n) ? n : null;
 }
 
-// 既存の最大 ID ＋ 1（データ 0 行なら 1）
+// 既存の最大ID＋1（データ0行なら1）
 function nextId_(values) {
   var maxId = 0;
   for (var i = 1; i < values.length; i++) {
